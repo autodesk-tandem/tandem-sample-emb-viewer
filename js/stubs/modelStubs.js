@@ -14,7 +14,7 @@ import { getAggregateSelection, getSingleSelectedItem } from './viewerStubs.js';
  */
 async function dumpSingleModel(model) {
     console.log('getBoundingBox()', model.getBoundingBox());
-    console.log('getInstanceTree()', model.getInstanceTree());
+    console.log('getObjectTree()', model.getObjectTree());
     console.log('is2d()', model.is2d());
     console.log('is3d()', model.is3d());
     console.log('isOTG()', model.isOTG());

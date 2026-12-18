@@ -115,7 +115,8 @@ The **Viewer Lab** tab teaches how to control and extend the viewer. Each recipe
 | Topic | Recipes |
 |-------|---------|
 | **Selection** | Select by searching values, select similar elements (by Tandem category), isolate the selection, hide a model |
-| **Camera** | Turntable around the selection, projection and field of view, saved views |
+| **Camera** | Turntable around the selection, projection and field of view |
+| **Saved Views** | Restore a Tandem saved view the way the Tandem web client does, including its facet colors (with a marked temporary workaround for what the SDK does not restore yet), and reset to the previous view |
 | **Appearance** | Color the selection, color the whole model by a value (heatmap with legend) |
 | **Explore** | Pie chart of elements by category that isolates on click (viewer DockingPanel), level picker |
 | **Markers** | Overlay spheres at elements, many sprites hidden by walls, HTML pins that follow elements, markers colored by stream alert state |

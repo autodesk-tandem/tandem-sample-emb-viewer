@@ -190,7 +190,7 @@ function exportMesh(aggrSet, useWorldSpace) {
     for (let i = 0; i < aggrSet.length; i++) {
         const model = aggrSet[i].model;
         const fl = model.getFragmentList();
-        const it = model.getInstanceTree();
+        const it = model.getObjectTree();
         const selection = aggrSet[i].selection;
 
         console.group(`Model[${i}]--> ${model.label()}`);

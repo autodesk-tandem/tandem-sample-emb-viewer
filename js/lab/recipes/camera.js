@@ -31,7 +31,7 @@ function getFocusPoint(viewer, aggregateSelection) {
 
     for (const { model, selection } of aggregateSelection ?? []) {
         for (const dbId of selection) {
-            model.getInstanceTree()?.enumNodeFragments(dbId, (fragId) => {
+            model.getObjectTree()?.enumNodeFragments(dbId, (fragId) => {
                 model.getFragmentList().getWorldBounds(fragId, fragmentBounds);
                 bounds.union(fragmentBounds);
             }, true);
@@ -183,83 +183,5 @@ defineRecipe({
             status: perspective ? `Perspective, ${values.fov} degree field of view.` : 'Orthographic. (Field of view does not apply.)',
             dispose,
         };
-    },
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Saved views
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Add a bar over the viewer with one button per saved view of the facility.
- *
- * A Tandem saved view remembers more than the camera: it also stores which
- * elements were visible and a "color by" theme. facility.goToView() restores the
- * camera and visibility, but the color theme has to be applied separately.
- *
- * @param viewer    Viewer instance
- * @param facility  The loaded Tandem facility
- * @returns {Promise<{ count: number, dispose: Function }>}
- */
-async function addSavedViewsBar(viewer, facility) {
-    const views = await facility.getSavedViewsList();
-    let themed = false;
-
-    const bar = document.createElement('div');
-    bar.style.cssText = `
-        position:absolute; top:12px; left:12px; max-height:60%; overflow:auto;
-        display:flex; flex-direction:column; gap:4px; padding:8px; min-width:140px;
-        border-radius:8px; background:rgba(0,0,0,.78); font:12px sans-serif; color:#fff;`;
-
-    const title = document.createElement('div');
-    title.textContent = 'Saved views';
-    title.style.cssText = 'font-weight:600; margin-bottom:2px;';
-    bar.appendChild(title);
-
-    for (const view of views) {
-        const button = document.createElement('button');
-        button.textContent = view.viewName;
-        button.style.cssText = 'padding:4px 10px; border:0; border-radius:4px; background:#0696d7; color:#fff; cursor:pointer; text-align:left; font:inherit;';
-
-        button.addEventListener('click', async () => {
-            await facility.goToView(view);
-
-            // goToView does not restore the view's "color by" theme, so apply it here
-            if (view.facets?.coloredFacetId) {
-                const colorMap = facility.facetsManager.generateColorMap(view.facets.colorMaps);
-                facility.facetsManager.applyTheme(view.facets.coloredFacetId, colorMap[view.facets.coloredFacetId]);
-                themed = true;
-            }
-        });
-        bar.appendChild(button);
-    }
-
-    viewer.container.appendChild(bar);
-
-    const dispose = () => {
-        bar.remove();
-        if (themed) facility.facetsManager.applyTheme(undefined, undefined);
-    };
-
-    return { count: views.length, dispose };
-}
-
-defineRecipe({
-    id: 'camera-saved-views',
-    topic: 'Camera',
-    title: 'Saved views',
-    learn: 'Tandem saved views remember the camera, what was visible, and a color theme. Build your own picker over the viewer and restore them from code.',
-    lookFor: 'Run. A list of this facility\'s saved views appears at the top left. Click one and the camera flies there, with the same visibility (and color theme, if the view had one). Reset removes the list.',
-    file: 'js/lab/recipes/camera.js',
-    apis: [],
-    code: [addSavedViewsBar],
-    async run({ viewer, facility }) {
-        const { count, dispose } = await addSavedViewsBar(viewer, facility);
-        if (!count) {
-            dispose();
-            return { status: 'This facility has no saved views. Create one in Tandem, then try again.', level: 'warn' };
-        }
-
-        return { status: `${count} saved view(s) listed at the top left of the viewer.`, dispose };
     },
 });

@@ -101,7 +101,7 @@ function addSelectionCard(viewer) {
         }
 
         const { model, selection: [dbId] } = groups[0];
-        addLine(model.getInstanceTree()?.getNodeName(dbId) ?? `Element ${dbId}`, 'font-weight:600; font-size:13px;');
+        addLine(model.getObjectTree()?.getNodeName(dbId) ?? `Element ${dbId}`, 'font-weight:600; font-size:13px;');
 
         // One call returns everything about the element: index it by column name
         const [props] = await model.getPropertiesDt([dbId]);

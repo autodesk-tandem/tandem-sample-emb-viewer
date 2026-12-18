@@ -44,7 +44,7 @@ function addOverlayMarkers(viewer, aggregateSelection, { color = 0xffd400, radiu
 
     // Facilities can have several models, so selection is grouped per model.
     for (const { model, selection } of aggregateSelection) {
-        const instanceTree = model.getInstanceTree();
+        const instanceTree = model.getObjectTree();
         const fragmentList = model.getFragmentList();
         if (!instanceTree) continue;
 
@@ -136,7 +136,7 @@ function getElementCenter(model, dbId) {
     const bounds = new THREE.Box3();
     const fragmentBounds = new THREE.Box3();
 
-    model.getInstanceTree()?.enumNodeFragments(dbId, (fragId) => {
+    model.getObjectTree()?.enumNodeFragments(dbId, (fragId) => {
         model.getFragmentList().getWorldBounds(fragId, fragmentBounds);
         bounds.union(fragmentBounds);
     }, true);

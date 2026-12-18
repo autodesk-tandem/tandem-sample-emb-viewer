@@ -115,7 +115,7 @@ function addElevationTheme(viewer, models, { limit = 2000 } = {}) {
     const up = viewer.navigation.getWorldUpVector();
 
     for (const model of models) {
-        const tree = model.getInstanceTree();
+        const tree = model.getObjectTree();
         if (!tree) continue;                      // e.g. the default model has no geometry
 
         const leafIds = [];

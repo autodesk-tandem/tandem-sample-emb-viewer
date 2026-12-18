@@ -397,7 +397,7 @@ tandem-sample-emb-viewer/
 │   ├── lab/                # Viewer Lab: recipes with copy-ready code
 │   │   ├── labPanel.js         # Side panel tabs, recipe cards, code view
 │   │   ├── recipes.js          # defineRecipe() registry + cleanup ledger
-│   │   └── recipes/            # One file per topic: selection, camera, appearance, explore, markers, toolbar, hud
+│   │   └── recipes/            # One file per topic: selection, camera, savedViews, appearance, explore, markers, toolbar, hud
 │   ├── ui/
 │   │   └── stubUI.js           # UI rendering, form handling
 │   └── state/
@@ -428,6 +428,7 @@ tandem-sample-emb-viewer/
 ### Step 1: Choose the Right Stub File
 
 - Facility operations → `facilityStubs.js`
+- Restoring saved views is a Viewer Lab recipe (`lab/recipes/savedViews.js`), because it has a visible effect. It contains a marked TEMPORARY WORKAROUND (`restoreFacetColors` and its helpers) that restores facet colors, which the SDK does not do yet. Delete the workaround once the SDK does.
 - Viewer data dumps → `viewerStubs.js` (anything with a visible effect belongs in the Viewer Lab instead)
 - Model/element queries → `modelStubs.js`
 - Property read/write → `propertyStubs.js`

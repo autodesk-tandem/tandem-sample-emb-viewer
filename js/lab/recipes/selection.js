@@ -71,7 +71,7 @@ async function logWhyMatched(groups, text) {
             rows.push({
                 model: model.label(),
                 dbId,
-                name: model.getInstanceTree()?.getNodeName(dbId),
+                name: model.getObjectTree()?.getNodeName(dbId),
                 literalMatches: hits.length
                     ? hits.map(({ displayName, displayValue, hidden }) => `${displayName}${hidden ? ' (hidden)' : ''} = ${displayValue}`).join('; ')
                     : '(none: fuzzy match only)',

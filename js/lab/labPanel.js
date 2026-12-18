@@ -15,6 +15,7 @@ import { getRecipes, runRecipe, resetRecipe, resetAll, isActive, onActiveChange 
 // Recipe modules register themselves when imported
 import './recipes/selection.js';
 import './recipes/camera.js';
+import './recipes/savedViews.js';
 import './recipes/appearance.js';
 import './recipes/explore.js';
 import './recipes/markers.js';

@@ -11,8 +11,7 @@
  *   1. The SDK restores most of the view by itself (DtViews#setCurrentView): camera, cut planes,
  *      filters, hidden and isolated elements, heatmap, and so on.
  *   2. It does NOT restore the facet colors (the paint bucket in the Facets panel). The Tandem web
- *      client does that in its own code (apps/host/src/app/Facets.js in dt-client: restoreFromView,
- *      colorFacet and #applyFacetTheming). restoreFacetColors() below is a port of that logic.
+ *      client does that in its own code. restoreFacetColors() below reproduces that behavior.
  *
  * Step 2 is a TEMPORARY WORKAROUND, expected to move into the SDK. When it does, delete
  * restoreFacetColors() and the functions it uses (applySavedFacetColors, readSavedValue,
@@ -27,7 +26,7 @@ import { defineRecipe } from '../recipes.js';
  *
  * What "the way it was" means: the view that was in effect when the bar was added, or the
  * facility's base view (no filters, no cut planes, home camera) when there was none. This is
- * what the Home button of the Tandem web client does (dt-client, Viewer.js: homeAction).
+ * what the Home button of the Tandem web client does.
  *
  * @param viewer    Viewer instance
  * @param facility  The loaded Tandem facility
@@ -131,8 +130,8 @@ async function applyView(facility, view) {
  * Call it right after DtViews#setCurrentView().
  *
  * WHY: setCurrentView() restores a view's facet filters but not its facet colors. The Tandem web
- *      client restores them in its own code (dt-client: Facets.js), because the colors involve
- *      more than the saved color map.
+ *      client restores them in its own code, because the colors involve more than the saved
+ *      color map.
  *
  * WHAT the saved view stores about colors, per facet scope (Context, and Tickets):
  *   - coloredFacetId          the facet that is colored in the viewer (the paint bucket).
@@ -208,10 +207,10 @@ function restoreFacetColors(facility, facetsViewState = {}) {
  * @returns {boolean} false if the facet is not ready yet (nothing was applied)
  */
 function applySavedFacetColors(facility, facetsViewState, scope) {
-    const ITEM_INTENT_HIGHLIGHT = 'highlight';
-    const ITEM_INTENT_SUPPRESS = 'suppress';
+    const INTENT_HIGHLIGHT = 'highlight';
+    const INTENT_SUPPRESS = 'suppress';
     // Not a facet item id: placeholder key the client stores in an otherwise empty color map.
-    const COLOR_MAP_PLACEHOLDER_KEY = '_';
+    const EMPTY_MAP_KEY = '_';
 
     const facetsManager = facility.facetsManager;
     const facetId = readSavedValue(facetsViewState, 'coloredFacetId', scope);
@@ -228,14 +227,14 @@ function applySavedFacetColors(facility, facetsViewState, scope) {
 
     // Full-color mode: the whole facet is colored. A view without per-item fields predates the
     // individual mode, so there the facet is always fully colored.
-    const isFullColorMode = !savedViewHasPerItemFields
+    const isWholeFacetColored = !savedViewHasPerItemFields
         || readSavedValue(facetsViewState, 'fullColorModeFacetId', scope) === facetId;
 
     // Only 'highlight' and 'suppress' are valid intents.
     const intents = new Map();
 
     for (const [itemId, intent] of Object.entries(savedIntents)) {
-        if (intent === ITEM_INTENT_HIGHLIGHT || intent === ITEM_INTENT_SUPPRESS) {
+        if (intent === INTENT_HIGHLIGHT || intent === INTENT_SUPPRESS) {
             intents.set(itemId, intent);
         }
     }
@@ -248,12 +247,12 @@ function applySavedFacetColors(facility, facetsViewState, scope) {
     // Views saved before intents existed encoded "No Fill" by leaving the item out of the saved
     // color map. Items missing from a non-empty saved map are therefore suppressed.
     const savedItemIds = Object.keys(savedColorMap).filter(itemId =>
-        itemId !== COLOR_MAP_PLACEHOLDER_KEY && hasColor(savedColorMap[itemId]));
+        itemId !== EMPTY_MAP_KEY && hasColor(savedColorMap[itemId]));
 
     if (!savedViewHasPerItemFields && savedItemIds.length > 0) {
         for (const itemId of Object.keys(generatedColorMap)) {
-            if (itemId !== COLOR_MAP_PLACEHOLDER_KEY && !hasColor(savedColorMap[itemId])) {
-                intents.set(itemId, ITEM_INTENT_SUPPRESS);
+            if (itemId !== EMPTY_MAP_KEY && !hasColor(savedColorMap[itemId])) {
+                intents.set(itemId, INTENT_SUPPRESS);
             }
         }
     }
@@ -271,10 +270,10 @@ function applySavedFacetColors(facility, facetsViewState, scope) {
     for (const [itemId, color] of Object.entries(colorMap)) {
         const intent = intents.get(itemId);
 
-        if (itemId === COLOR_MAP_PLACEHOLDER_KEY || intent === ITEM_INTENT_SUPPRESS || !hasColor(color)) {
+        if (itemId === EMPTY_MAP_KEY || intent === INTENT_SUPPRESS || !hasColor(color)) {
             continue;
         }
-        if (isFullColorMode || intent === ITEM_INTENT_HIGHLIGHT) {
+        if (isWholeFacetColored || intent === INTENT_HIGHLIGHT) {
             themeColorMap[itemId] = color;
         }
     }

@@ -37,7 +37,6 @@ async function addSavedViewsBar(viewer, facility) {
     const views = await facility.getSavedViewsList();
 
     const previousView = app.views.currentView || Autodesk.Tandem.DtViewerState.getBaseView(facility);
-    let colorSync = null;
     let hasRestoredView = false;
     let isDisposed = false;
 
@@ -59,19 +58,12 @@ async function addSavedViewsBar(viewer, facility) {
 
         button.addEventListener('click', async () => {
             try {
-                colorSync?.stop();
-                colorSync = null;
                 hasRestoredView = true;
 
                 // The list may not carry every field, so fetch the full view first.
                 const fullView = await app.views.fetchSpecificView(facility, view.id);
-                const sync = await applyView(facility, fullView);
+                await applyView(facility, fullView);
 
-                if (isDisposed) {
-                    sync.stop();
-                } else {
-                    colorSync = sync;
-                }
             } catch (error) {
                 console.error(`Could not restore saved view "${view.viewName}":`, error);
             }
@@ -84,8 +76,6 @@ async function addSavedViewsBar(viewer, facility) {
     const dispose = () => {
         isDisposed = true;
         bar.remove();
-        colorSync?.stop();
-
         // Nothing to undo if no view was restored, or if another facility has been loaded since
         // (loading a facility already replaces the view).
         if (!hasRestoredView || app.currentFacility !== facility) {
@@ -93,7 +83,7 @@ async function addSavedViewsBar(viewer, facility) {
         }
 
         applyView(facility, previousView)
-            .then(sync => sync.stop()) // the previous view has no facet colors to keep in sync
+            .then()
             .catch(error => console.warn('Could not restore the previous view:', error));
     };
 
@@ -116,7 +106,7 @@ async function applyView(facility, view) {
     await facility.app.views.setCurrentView(facility, view);
 
     // STEP 2 - TEMPORARY WORKAROUND: the SDK does not restore the facet colors yet.
-    return restoreFacetColors(facility, view.facets);
+    return restoreFacetColors(facility, view, Autodesk.Tandem.FacetsScope.Context);
 }
 
 // -----------------------------------------------------------------------------
@@ -154,171 +144,33 @@ async function applyView(facility, view) {
  * app-level state the client keeps in a view (inventory, history, charts, tickets, properties config).
  *
  * @param facility            The loaded Tandem facility
- * @param facetsViewState     view.facets of the saved view
- * @returns {{ stop: Function }} stop() ends the re-applying on facet updates
+ * @param view                The saved view object
+ * @param scope               The facet scope (Context, Tickets, etc.)
  */
-function restoreFacetColors(facility, facetsViewState = {}) {
-    const dt = Autodesk.Tandem;
-    const scopes = Object.values(dt.FacetsScope);
+function restoreFacetColors(facility, view, scope = Autodesk.Tandem.FacetsScope.Context) {
+    let facetId;
+    let colorMap;
 
-    // A scope with no colored facet in the view must not keep the colors of the previous view.
-    for (const scope of scopes) {
-        if (!readSavedValue(facetsViewState, 'coloredFacetId', scope)) {
-            facility.facetsManager.applyTheme(null, null, scope);
-        }
+    // legacy views
+    if (view.facets?.coloredFacetId) {
+        facetId = view.facets.coloredFacetId;
+        colorMap = facility.facetsManager.generateColorMap(view.facets.colorMaps)?.[facetId];
     }
-
-    const scopesToColor = scopes.filter(scope => readSavedValue(facetsViewState, 'coloredFacetId', scope));
-
-    if (scopesToColor.length === 0) {
-        return { stop() {} };
+    // new views use scopes
+    if (view.facets?.scopes?.[scope]?.coloredFacetId) {
+        facetId = view.facets.scopes[scope].coloredFacetId;
+        colorMap = facility.facetsManager.generateColorMap(view.facets.scopes[scope].colorMaps)?.[facetId];
     }
-
-    const applyColors = () => {
-        for (const scope of scopesToColor) {
-            applySavedFacetColors(facility, facetsViewState, scope);
-        }
-    };
-
-    const stop = () => facility.eventTarget.removeEventListener(dt.DT_FACETS_UPDATED, onFacetsUpdated);
-
-    const onFacetsUpdated = () => {
-        if (facility.app.currentFacility !== facility) {
-            stop(); // another facility was loaded
-            return;
-        }
-        applyColors();
-    };
-
-    facility.eventTarget.addEventListener(dt.DT_FACETS_UPDATED, onFacetsUpdated);
-
-    // Apply now if the facets are ready. If not, applySavedFacetColors() does nothing and
-    // the first DT_FACETS_UPDATED event applies the colors.
-    applyColors();
-
-    return { stop };
-}
-
-/**
- * TEMPORARY WORKAROUND (used by restoreFacetColors) - remove when the SDK restores facet colors itself.
- *
- * Compute and apply the viewer theme of the colored facet of one scope.
- *
- * @returns {boolean} false if the facet is not ready yet (nothing was applied)
- */
-function applySavedFacetColors(facility, facetsViewState, scope) {
-    const INTENT_HIGHLIGHT = 'highlight';
-    const INTENT_SUPPRESS = 'suppress';
-    // Not a facet item id: placeholder key the client stores in an otherwise empty color map.
-    const EMPTY_MAP_KEY = '_';
-
-    const facetsManager = facility.facetsManager;
-    const facetId = readSavedValue(facetsViewState, 'coloredFacetId', scope);
-    const hasColor = color => Boolean(color) && color !== Autodesk.Tandem.DISPLAY_COLOR_NO_FILL;
-
-    // The facet tree is not ready yet, e.g. models are still loading. DT_FACETS_UPDATED will retry.
-    if (!facetsManager.getFacetDef(facetId, scope)) {
-        return false;
-    }
-
-    const savedColorMap = readSavedValue(facetsViewState, 'colorMaps', scope)?.[facetId] ?? {};
-    const savedIntents = readSavedValue(facetsViewState, 'facetItemColorIntents', scope)?.[facetId] ?? {};
-    const savedViewHasPerItemFields = hasPerItemColorFields(facetsViewState);
-
-    // Full-color mode: the whole facet is colored. A view without per-item fields predates the
-    // individual mode, so there the facet is always fully colored.
-    const isWholeFacetColored = !savedViewHasPerItemFields
-        || readSavedValue(facetsViewState, 'fullColorModeFacetId', scope) === facetId;
-
-    // Only 'highlight' and 'suppress' are valid intents.
-    const intents = new Map();
-
-    for (const [itemId, intent] of Object.entries(savedIntents)) {
-        if (intent === INTENT_HIGHLIGHT || intent === INTENT_SUPPRESS) {
-            intents.set(itemId, intent);
-        }
-    }
-
-    // Fresh auto-colors for every item of the facet. The empty map is deliberate: the SDK skips
-    // auto-coloring when it finds user picks (9-character colors) in the map it is given.
-    const generatedColorMap = facetsManager.scoped(scope, (facetsForScope) =>
-        facetsForScope.generateColorMap({ [facetId]: {} }))[facetId] ?? {};
-
-    // Views saved before intents existed encoded "No Fill" by leaving the item out of the saved
-    // color map. Items missing from a non-empty saved map are therefore suppressed.
-    const savedItemIds = Object.keys(savedColorMap).filter(itemId =>
-        itemId !== EMPTY_MAP_KEY && hasColor(savedColorMap[itemId]));
-
-    if (!savedViewHasPerItemFields && savedItemIds.length > 0) {
-        for (const itemId of Object.keys(generatedColorMap)) {
-            if (itemId !== EMPTY_MAP_KEY && !hasColor(savedColorMap[itemId])) {
-                intents.set(itemId, INTENT_SUPPRESS);
-            }
-        }
-    }
-
-    // Saved colors win over the generated ones.
-    const colorMap = { ...generatedColorMap };
-
-    for (const itemId of savedItemIds) {
-        colorMap[itemId] = savedColorMap[itemId];
-    }
-
-    // The colors to show: all items in full-color mode, only the highlighted ones otherwise.
-    const themeColorMap = {};
-
-    for (const [itemId, color] of Object.entries(colorMap)) {
-        const intent = intents.get(itemId);
-
-        if (itemId === EMPTY_MAP_KEY || intent === INTENT_SUPPRESS || !hasColor(color)) {
-            continue;
-        }
-        if (isWholeFacetColored || intent === INTENT_HIGHLIGHT) {
-            themeColorMap[itemId] = color;
-        }
-    }
-
-    if (Object.keys(themeColorMap).length > 0) {
-        facetsManager.applyTheme(facetId, themeColorMap, scope);
+    if (facetId && colorMap) {
+        facility.facetsManager.applyTheme(facetId, colorMap, scope);
     } else {
-        facetsManager.applyTheme(null, null, scope);
+        facility.facetsManager.applyTheme(null, null, scope);
     }
-
-    return true;
 }
 
 /**
- * TEMPORARY WORKAROUND (used by restoreFacetColors) - remove when the SDK restores facet colors itself.
- *
- * Read a color related value of one scope from a view's facets state.
- *
- * Views saved by older clients keep these values at the top level, as a single value for the
- * Context scope. Newer views keep them in facets.scopes[scope]. The same applies to the
- * per-item fields, which only exist in views saved by recent clients.
+ * END OF TEMPORARY WORKAROUND
  */
-function readSavedValue(facetsViewState, key, scope) {
-    if (key in facetsViewState) {
-        const value = facetsViewState[key];
-
-        if (Array.isArray(value)) {
-            return value[scope];
-        }
-        return scope === Autodesk.Tandem.FacetsScope.Context ? value : undefined;
-    }
-
-    return facetsViewState.scopes?.[scope]?.[key];
-}
-
-/**
- * TEMPORARY WORKAROUND (used by restoreFacetColors) - remove when the SDK restores facet colors itself.
- *
- * True when the view was saved by a client that knows about per-item color fields.
- */
-function hasPerItemColorFields(facetsViewState) {
-    const hasFields = state => 'fullColorModeFacetId' in state || 'facetItemColorIntents' in state;
-
-    return hasFields(facetsViewState) || Boolean(facetsViewState.scopes?.some(hasFields));
-}
 
 // -----------------------------------------------------------------------------
 // END OF TEMPORARY WORKAROUND
@@ -332,7 +184,7 @@ defineRecipe({
     lookFor: 'Run. A list of this facility\'s saved views appears at the top left. Click one: the camera flies there, the same elements are visible, and the "color by" theme of the view is applied, as in Tandem. Reset removes the list and puts the viewer back to the view it had before (or the base view).',
     file: 'js/lab/recipes/savedViews.js',
     apis: [],
-    code: [addSavedViewsBar, applyView, restoreFacetColors, applySavedFacetColors, readSavedValue, hasPerItemColorFields],
+    code: [addSavedViewsBar, applyView, restoreFacetColors],
     async run({ viewer, facility }) {
         if (!facility) {
             return { status: 'No facility loaded.', level: 'warn' };
